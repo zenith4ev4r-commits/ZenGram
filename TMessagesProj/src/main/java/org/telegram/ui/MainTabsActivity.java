@@ -85,6 +85,7 @@ import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.Components.glass.GlassTabView;
 import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.Wallet.WalletActivity;
+import org.telegram.zengram.ZenDockView;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -124,6 +125,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
+    private ZenDockView zenDock;
 
     public MainTabsActivity() {
         super();
@@ -241,6 +243,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
 
                 super.dispatchDraw(canvas);
+                if (zenDock != null) {
+                    zenDock.captureBackdrop();
+                }
                 blur3_invalidateBlur();
                 blur3_updateFadeColors();
             }
@@ -302,8 +307,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
             if (Build.VERSION.SDK_INT >= 23 && UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
                 tabs[INDEX_CONTACTS].setCounter("!", true, true);
+                if (zenDock != null) {
+                    zenDock.setBadge(POSITION_CONTACTS, "!", true);
+                }
             } else {
                 tabs[INDEX_CONTACTS].setCounter(null, true, true);
+                if (zenDock != null) {
+                    zenDock.setBadge(POSITION_CONTACTS, null, false);
+                }
             }
         }
     }
@@ -341,6 +352,50 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
+
+        zenDock = new ZenDockView(context);
+        zenDock.setBackdropSource(viewPager);
+        zenDock.setTab(POSITION_CHATS, R.drawable.msg_discussion, getString(R.string.MainTabsChats));
+        zenDock.setTab(POSITION_CONTACTS, R.drawable.msg_contacts, getString(R.string.MainTabsContacts));
+        zenDock.setTab(POSITION_CALLS_OR_SETTINGS, R.drawable.msg_settings, getString(R.string.Settings));
+        zenDock.setTab(POSITION_PROFILE, R.drawable.msg_openprofile, getString(R.string.MainTabsProfile));
+        zenDock.setListener(new ZenDockView.Listener() {
+            @Override
+            public void onTabSelected(int index) {
+                if (viewPager.isManualScrolling() || viewPager.isTouch()) {
+                    return;
+                }
+                if (viewPager.getCurrentPosition() == index) {
+                    onTabReselected(index);
+                    return;
+                }
+                selectTab(index, true);
+                viewPager.scrollToPosition(index);
+            }
+
+            @Override
+            public void onTabReselected(int index) {
+                final BaseFragment fragment = getCurrentVisibleFragment();
+                if (fragment instanceof MainTabsActivity.TabFragmentDelegate) {
+                    ((MainTabsActivity.TabFragmentDelegate) fragment).onParentScrollToTop();
+                }
+            }
+
+            @Override
+            public boolean onTabLongClick(int index) {
+                if (index == POSITION_CHATS) {
+                    return openFoldersSelector(zenDock);
+                } else if (index == POSITION_CONTACTS) {
+                    return openContactsSelector(zenDock);
+                } else if (index == POSITION_CALLS_OR_SETTINGS && getUserConfig().showCallsTab) {
+                    return openCallsSelector(zenDock);
+                } else if (index == POSITION_PROFILE) {
+                    return openAccountSelector(zenDock);
+                }
+                return false;
+            }
+        });
+        updateZenDockColors();
 
         for (int index = 0; index < tabs.length; index++) {
             final GlassTabView view = tabs[index];
@@ -401,6 +456,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        // The old glass dock stays as the state holder; the Backdrop (Compose) dock is what is shown.
+        tabsViewWrapper.setVisibility(View.INVISIBLE);
+        contentView.addView(zenDock, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -424,8 +482,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (unreadCount > 0) {
             final String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
             tabs[INDEX_CHATS].setCounter(unreadCountFmt, false, animated);
+            if (zenDock != null) {
+                zenDock.setBadge(POSITION_CHATS, unreadCountFmt, false);
+            }
         } else {
             tabs[INDEX_CHATS].setCounter(null, false, animated);
+            if (zenDock != null) {
+                zenDock.setBadge(POSITION_CHATS, null, false);
+            }
         }
     }
 
@@ -867,6 +931,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public GlassTabView[] tabs;
 
     public void selectTab(int position, boolean animated) {
+        if (zenDock != null) {
+            zenDock.setSelectedIndex(position);
+        }
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
             tab.setSelected(indexToPosition(a) == position, animated);
@@ -968,6 +1035,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        if (zenDock != null) {
+            zenDock.setInsets(systemInsets.left, systemInsets.right, navigationBarHeight + updateLayoutHeight);
+        }
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
@@ -1055,6 +1125,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onFragmentDestroy() {
+        if (zenDock != null) {
+            zenDock.setListener(null);
+            zenDock = null;
+        }
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
@@ -1100,6 +1174,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         final float factor = animatorTabsVisible.getFloatValue();
         final float scale = lerp(0.85f, 1f, factor);
+        if (zenDock != null) {
+            zenDock.setVisibleFactor(factor);
+        }
 
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
         tabsView.setClickable(factor > 1);
@@ -1109,6 +1186,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_callTabVisible(boolean callTabsVisible, boolean animated) {
+        if (zenDock != null) {
+            zenDock.setTab(POSITION_CALLS_OR_SETTINGS,
+                callTabsVisible ? R.drawable.msg_calls : R.drawable.msg_settings,
+                getString(callTabsVisible ? R.string.MainTabsCalls : R.string.Settings));
+        }
         if (tabsView != null) {
             tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callTabsVisible, animated);
             tabsView.setViewVisible(tabs[INDEX_CALLS], callTabsVisible, animated);
@@ -1283,7 +1365,19 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    private void updateZenDockColors() {
+        if (zenDock == null) {
+            return;
+        }
+        zenDock.setColors(
+            getThemedColor(Theme.key_glass_tabSelected),
+            getThemedColor(Theme.key_glass_tabUnselected),
+            Theme.isCurrentThemeDark(),
+            getThemedColor(Theme.key_windowBackgroundWhite));
+    }
+
     private void blur3_updateColors() {
+        updateZenDockColors();
         blur3_updateFadeColors();
         if (tabsViewBackground != null) {
             tabsViewBackground.updateColors();
