@@ -27,23 +27,26 @@ jobs:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
         run: |
-          set -e
           BV=$(find . -name BuildVars.java | head -1)
+          echo "BuildVars: $BV"
           sed -i -E "s/(APP_ID = )[0-9]+;/\1${API_ID};/" "$BV"
           sed -i -E "s/(APP_HASH = \")[^\"]*\"/\1${API_HASH}\"/" "$BV"
-          ST=$(find . -path '*res/values/strings.xml' | head -1)
-          sed -i -E 's|(<string name="AppName(Beta)?">)[^<]*|\1ZenGram|' "$ST"
-          grep -n 'name="AppName' "$ST"
-          mkdir -p /tmp/ic && unzip -oq zengram_icons.zip -d /tmp/ic
+          for ST in $(grep -rl 'name="AppName"' --include=strings.xml . || true); do
+            sed -i -E 's|(<string name="AppName(Beta)?">)[^<]*|\1ZenGram|' "$ST"
+            echo "name patched: $ST"
+          done
+          ls -la zengram_icons.zip
+          mkdir -p /tmp/ic
+          unzip -oq zengram_icons.zip -d /tmp/ic
           N=0
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            for t in $(find . -path "*/mipmap-$d/ic_launcher.png"); do
+            for t in $(find . -path "*/mipmap-$d/ic_launcher.png" || true); do
               dir=$(dirname "$t")
               cp /tmp/ic/res/mipmap-$d/*.png "$dir/"
               N=$((N+1))
             done
           done
-          for x in $(find . -path "*/mipmap-anydpi-v26/ic_launcher.xml"); do
+          for x in $(find . -path "*/mipmap-anydpi-v26/ic_launcher.xml" || true); do
             dir=$(dirname "$x")
             cp /tmp/ic/res/mipmap-anydpi-v26/*.xml "$dir/"
             mkdir -p "$(dirname "$dir")/values"
