@@ -107,6 +107,12 @@ class ZenDampedDragAnimation(
         }
     }
 
+    /** ZenGram addition: jump to the value without animating (recycled rows). */
+    fun snapToValue(value: Float) {
+        val targetValue = value.coerceIn(valueRange)
+        animationScope.launch { valueAnimation.snapTo(targetValue) }
+    }
+
     fun updateValue(value: Float) {
         val targetValue = value.coerceIn(valueRange)
         animationScope.launch {

@@ -182,7 +182,7 @@ class ZenDockView(context: Context) : FrameLayout(context) {
     }
 }
 
-private class ZenOwners : LifecycleOwner, SavedStateRegistryOwner {
+internal class ZenOwners : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
     private val controller = SavedStateRegistryController.create(this)
 
@@ -198,7 +198,7 @@ private class ZenOwners : LifecycleOwner, SavedStateRegistryOwner {
     override val savedStateRegistry: SavedStateRegistry get() = controller.savedStateRegistry
 }
 
-private object ZenViewTreeOwners {
+internal object ZenViewTreeOwners {
     fun ensure(root: View) {
         if (root.findViewTreeLifecycleOwner() != null && root.findViewTreeSavedStateRegistryOwner() != null) {
             return
