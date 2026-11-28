@@ -55,9 +55,15 @@ jobs:
           done
           echo "icon folders patched: $N"
 
-      - name: Build APK
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build APK (arm64 only, much faster)
         run: |
           chmod +x gradlew
+          sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"/abiFilters "arm64-v8a"/' TMessagesProj_App/build.gradle
+          grep -n 'abiFilters' TMessagesProj_App/build.gradle
           ./gradlew --no-daemon :TMessagesProj_App:assembleAfatRelease
 
       - uses: actions/upload-artifact@v4
