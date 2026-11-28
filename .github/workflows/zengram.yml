@@ -35,6 +35,7 @@ jobs:
             sed -i -E 's|(<string name="AppName(Beta)?">)[^<]*|\1ZenGram|' "$ST"
             echo "name patched: $ST"
           done
+          python3 tools/zengram_rename.py .
           ls -la zengram_icons.zip
           mkdir -p /tmp/ic
           unzip -oq zengram_icons.zip -d /tmp/ic

@@ -8,6 +8,12 @@ uniform float refract_index;
 uniform float refract_intensity;
 uniform float4 foreground_color_premultiplied;
 
+// ZenGram: Kyant-style liquid glass (chromatic aberration, vibrancy, rim light).
+// Same uniforms as the classic shader, so no Java side change is needed.
+const float CHROMA = 0.5;      // dispersion strength, 0 = off
+const float VIBRANCY = 1.18;   // saturation of what is under the glass
+const float RIM = 0.45;        // brightness of the edge highlight
+
 half sdfRect(half2 p, half4 r) {
   r.xy = (p.x > 0.0) ? r.xy : r.zw;
   r.x  = (p.y > 0.0) ? r.x  : r.y;
@@ -24,7 +30,6 @@ half4 srcOver(half4 src, half4 dst) {
 half4 main(in float2 fragCoord) {
   half2 p = fragCoord - center;
   half sdRaw = sdfRect(p, radius);
-  half2 uv = fragCoord;
   // past the edge the lens goes on as at the edge: the outline clips it, but a downsampled glass is upscaled over it
   half sd = min(sdRaw, 0.0);
   half sdX = sdfRect(p + half2(1.0, 0.0), radius);
@@ -39,9 +44,39 @@ half4 main(in float2 fragCoord) {
   half h = sd < -thickness ? thickness : sqrt(sd * (-2.0 * thickness - sd));
   half refract_length = (h + 8.0 * thickness) / -refract_vec.z;
 
-  uv += refract_vec.xy * refract_length * refract_intensity;
-  // on a small shape the edge samples past the far side: stay within the shape, whatever the grid of a downsampled node
-  uv = clamp(uv, center - size + 0.5, center + size - 0.5);
+  float2 offset = float2(refract_vec.xy * refract_length * refract_intensity);
 
-  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));
+  // stay within the shape, whatever the grid of a downsampled node
+  float2 lo = center - size + 0.5;
+  float2 hi = center + size - 0.5;
+
+  // Kyant: dispersion follows the refraction and flips sign by quadrant
+  float2 pf = float2(p);
+  float dispI = CHROMA * (pf.x * pf.y) / (size.x * size.y);
+  float2 disp = offset * dispI;
+
+  float2 uvG = clamp(fragCoord + offset, lo, hi);
+  float2 uvR = clamp(fragCoord + offset + disp, lo, hi);
+  float2 uvB = clamp(fragCoord + offset - disp, lo, hi);
+
+  half4 g = img.eval(uvG);
+  half4 c = half4(img.eval(uvR).r, g.g, img.eval(uvB).b, g.a);
+
+  // vibrancy
+  half luma = dot(c.rgb, half3(0.2126, 0.7152, 0.0722));
+  c.rgb = mix(half3(luma), c.rgb, VIBRANCY);
+  c.rgb = clamp(c.rgb, half3(0.0), half3(c.a));
+
+  half4 result = srcOver(half4(foreground_color_premultiplied), c);
+
+  // rim light: bright where the edge faces the light, a weaker one from the other side
+  float2 nxy = float2(normal.xy);
+  nxy = nxy / max(length(nxy), 0.0001);
+  float edge = 1.0 - float(n_cos);
+  float band = edge * edge * edge;
+  float2 lightDir = float2(-0.55, -0.83);
+  float hl = RIM * band * (clamp(dot(nxy, lightDir), 0.0, 1.0) + 0.5 * clamp(dot(nxy, -lightDir), 0.0, 1.0));
+  hl = clamp(hl, 0.0, 1.0);
+
+  return srcOver(half4(half(hl), half(hl), half(hl), half(hl)), result);
 }

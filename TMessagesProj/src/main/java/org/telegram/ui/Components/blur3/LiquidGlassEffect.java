@@ -29,8 +29,14 @@ public class LiquidGlassEffect {
 
     public LiquidGlassEffect(RenderNode node) {
         this.node = node;
-        final String code = AndroidUtilities.readRes(R.raw.liquid_glass_shader);
-        shader = plainShader = new RuntimeShader(code);
+        RuntimeShader initialShader;
+        try {
+            initialShader = new RuntimeShader(AndroidUtilities.readRes(R.raw.liquid_glass_shader));
+        } catch (Throwable t) {
+            // ZenGram: the Kyant-style shader did not compile on this device, use the classic one
+            initialShader = new RuntimeShader(AndroidUtilities.readRes(R.raw.liquid_glass_shader_classic));
+        }
+        shader = plainShader = initialShader;
         node.setRenderEffect(effect = RenderEffect.createRuntimeShaderEffect(shader, "img"));
     }
 
